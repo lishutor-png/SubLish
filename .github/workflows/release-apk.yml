@@ -76,7 +76,7 @@ jobs:
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/sublish-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "${{ runner.temp }}/sublish-release.jks"
 
       - name: Build Release APK
         env:
