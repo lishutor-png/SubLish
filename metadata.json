@@ -1,0 +1,6 @@
+{
+  "name": "SubLish",
+  "description": "Editor dan penyinkron subtitle video (SRT) serta lirik audio (LRC) offline-first untuk Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

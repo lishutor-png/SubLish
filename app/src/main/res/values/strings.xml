@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">SubLish</string>
+    <string name="app_tagline">Editor &amp; Sinkronisasi Subtitle</string>
+    <string name="btn_start_project">Mulai Proyek</string>
+    <string name="btn_open_latest">Buka Proyek Terakhir</string>
+    <string name="btn_batch_processing">Batch Subtitle (Banyak File)</string>
+    <string name="label_project_history">Riwayat Proyek</string>
+    <string name="btn_settings">Pengaturan</string>
+    <string name="empty_history_title">Belum ada riwayat proyek</string>
+    <string name="empty_history_subtitle">Mulai proyek baru untuk memilih media dan file subtitle (SRT, LRC, VTT, ASS, SSA, SUB).</string>
+    <string name="step_1_title">Langkah 1: Pilih Media</string>
+    <string name="step_2_title">Langkah 2: Pilih Subtitle</string>
+    <string name="step_3_title">Langkah 3: Validasi File</string>
+    <string name="btn_open_editor">Buka Editor Subtitle</string>
+    <string name="btn_sync">Sinkronisasi</string>
+    <string name="btn_edit">Edit</string>
+    <string name="btn_undo">Undo</string>
+    <string name="btn_redo">Redo</string>
+    <string name="btn_save">Simpan</string>
+    <string name="btn_export">Export</string>
+</resources>
