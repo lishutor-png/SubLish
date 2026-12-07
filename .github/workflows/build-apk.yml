@@ -27,6 +27,10 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
+          if [ ! -w "$SDK_ROOT" ]; then
+            sudo chown -R "$(id -un):$(id -gn)" "$SDK_ROOT"
+          fi
+
           SDKMGR=""
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -39,16 +43,18 @@ jobs:
             exit 1
           fi
 
+          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "cmdline-tools;latest" > /dev/null || true
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
           echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-          if [ ! -w "$SDK_ROOT" ]; then
-            sudo chown -R "$(id -un):$(id -gn)" "$SDK_ROOT"
-          fi
-
-          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null
-          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || \
-            (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "build-tools;36.0.0" "platforms;android-36.1" || \
+            (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMGR" --sdk_root="$SDK_ROOT" --list_installed
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -56,15 +62,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Prepare debug keystore
+      - name: Prepare debug keystore and environment
         run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
+          keytool -list -keystore debug.keystore -storepass android > /dev/null
 
       - name: Run unit tests
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest \
+          ./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2 \
+            :app:testDebugUnitTest \
             --tests "com.example.ExampleUnitTest" \
             --tests "com.example.SubtitleParserTest" \
             --tests "com.example.WorkingCopySafetyTest" \
@@ -75,7 +88,18 @@ jobs:
             --tests "com.example.Phase6FinalAuditTest"
 
       - name: Build Debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2 \
+            assembleDebug
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          free -m || true
+          ls -la "$ANDROID_HOME/platforms" || true
+          ls -la "$ANDROID_HOME/build-tools" || true
 
       - name: Verify Debug APK output
         run: ls -lh app/build/outputs/apk/debug/*.apk

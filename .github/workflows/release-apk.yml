@@ -34,6 +34,10 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
+          if [ ! -w "$SDK_ROOT" ]; then
+            sudo chown -R "$(id -un):$(id -gn)" "$SDK_ROOT"
+          fi
+
           SDKMGR=""
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -46,16 +50,18 @@ jobs:
             exit 1
           fi
 
+          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "cmdline-tools;latest" > /dev/null || true
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
           echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-          if [ ! -w "$SDK_ROOT" ]; then
-            sudo chown -R "$(id -un):$(id -gn)" "$SDK_ROOT"
-          fi
-
-          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null
-          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || \
-            (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "build-tools;36.0.0" "platforms;android-36.1" || \
+            (yes || true) | "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMGR" --sdk_root="$SDK_ROOT" --list_installed
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -63,10 +69,13 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Decode release keystore
+      - name: Prepare environment and decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/sublish-release.jks"
 
       - name: Build Release APK
@@ -74,7 +83,18 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/sublish-release.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleRelease
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2 \
+            assembleRelease
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          free -m || true
+          ls -la "$ANDROID_HOME/platforms" || true
+          ls -la "$ANDROID_HOME/build-tools" || true
 
       - name: Verify Release APK output
         run: ls -lh app/build/outputs/apk/release/*.apk
